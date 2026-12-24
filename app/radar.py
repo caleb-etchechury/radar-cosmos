@@ -154,6 +154,15 @@ def actualiza():
     for a in V:
         if a['dias'] > 45 or a['veces'] is None or a['tema'] == 'fuera': continue
         z = T.setdefault(a['tema'], dict(fuera=[0, 0], es=[0, 0]))['es' if a['idioma'] == 'es' else 'fuera']; z[0] += 1; z[1] += a['id'] in ids
+    # lo mismo por concepto (Marte, Starship...): sirve para saber si una noticia trata de algo que sí jala
+    PC = {}
+    for a in V:
+        if a['dias'] > 45 or a['veces'] is None: continue
+        for k in a['conceptos']:
+            z = PC.setdefault(k, dict(fuera=[0, 0], es=[0, 0], mejor=None)); q = z['es' if a['idioma'] == 'es' else 'fuera']; q[0] += 1; q[1] += a['id'] in ids
+            if a['idioma'] != 'es' and (not z['mejor'] or a['vistas'] > z['mejor']['vistas']): z['mejor'] = dict(titulo=a['titulo'], canal=a['canal'], vistas=a['vistas'])
+    for k, z in PC.items():  # lo más visto en español, de cualquier fecha que muestre el canal
+        e = [a for a in esp if k in a['conceptos']]; z['en_es'] = max(({'titulo': a['titulo'], 'canal': a['canal'], 'vistas': a['vistas']} for a in e), key=lambda a: a['vistas'], default=None)
     # duelo: el rival principal y el canal propio
     R = json.loads(RIVALES.read_text('utf8')); rid = {c['nombre'] for c in json.loads(CANALES.read_text('utf8')) if c['id'] == R['rival']}
     _, mios, err = canal(dict(id=R['propio'], nombre='Mi canal')) if R.get('propio') else (0, [], None)
@@ -178,7 +187,7 @@ def actualiza():
         if a['id'] not in P: P[a['id']] = hoy.isoformat() if ya else '2000-01-01T00:00:00+00:00'; nuevos += ya
         a['nuevo'] = (hoy - datetime.fromisoformat(P[a['id']])).total_seconds() < 86400
     guarda('primera_vez', P)
-    r = dict(hora=hoy.isoformat(), nuevos=nuevos, canales=len({a['canal'] for a in V}), canales_es=len({a['canal'] for a in esp}), videos=len(V), revientan=rev, temas=T, duelo=duelo, noticias=N, fallas=fallas)
+    r = dict(hora=hoy.isoformat(), nuevos=nuevos, canales=len({a['canal'] for a in V}), canales_es=len({a['canal'] for a in esp}), videos=len(V), revientan=rev, temas=T, por_concepto=PC, duelo=duelo, noticias=N, fallas=fallas)
     guarda('radar', r); return r
 
 

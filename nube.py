@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 os.environ['RADAR_NUBE'] = '1'
 AQUI = Path(__file__).resolve().parent; sys.path.insert(0, str(AQUI / 'app'))
-import radar
+import radar, ideas
 
 SITIO = AQUI / 'sitio'; TEMA = os.environ.get('NTFY_TEMA', '').strip(); URL = os.environ.get('SITIO_URL', '').rstrip('/') + '/'
 CENTRO = timezone(timedelta(hours=-6)); DESDE, HASTA = 8, 22  # avisa solo de 8 a. m. a 10 p. m., hora del centro de México
@@ -54,7 +54,8 @@ def corre(ahora=None):
     with c: c.execute('delete from foto where dia<?', ((ahora - timedelta(days=30)).date().isoformat(),))
     c.execute('vacuum'); c.close()
     for a in r['revientan']: a['hueco'] = hueco(a)
-    d = dict(hora=r['hora'], canales=r['canales'], videos=r['videos'], revientan=r['revientan'], temas=r['temas'], rival=r['duelo']['rival'], noticias=r['noticias'], historial=hist[:40])
+    top, _ = ideas.noticias(r['noticias'], r['por_concepto'], r['temas'], ahora)
+    d = dict(hora=r['hora'], canales=r['canales'], videos=r['videos'], revientan=r['revientan'], temas=r['temas'], rival=r['duelo']['rival'], noticias=r['noticias'], top=top, frentes=ideas.frentes(r['revientan']), historial=hist[:40])
     (SITIO / 'datos.json').write_text(json.dumps(d, ensure_ascii=False, separators=(',', ':')), 'utf8')
     print(f"{r['canales']} canales, {len(r['revientan'])} revientan, {enviados} avisos enviados, {len(cola)} en espera, {len(r['fallas'])} fallas"); return d
 
