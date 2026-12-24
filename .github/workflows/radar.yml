@@ -1,0 +1,35 @@
+name: radar
+on:
+  schedule: [{ cron: '23 */3 * * *' }]
+  workflow_dispatch:
+permissions: { contents: write, pages: write, id-token: write }
+concurrency: { group: radar, cancel-in-progress: false }
+jobs:
+  busca:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: { name: github-pages, url: '${{ steps.sube.outputs.page_url }}' }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with: { python-version: '3.12' }
+      - run: pip install -q -r requirements.txt
+      - name: Recupera la memoria
+        run: |
+          mkdir -p datos
+          if git fetch -q origin estado; then git show FETCH_HEAD:radar.sqlite > datos/radar.sqlite; fi
+      - name: Busca y avisa
+        env:
+          NTFY_TEMA: ${{ secrets.NTFY_TEMA }}
+          SITIO_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+        run: python -X utf8 nube.py
+      - name: Guarda la memoria
+        run: |
+          git config user.name radar; git config user.email radar@users.noreply.github.com
+          b=$(git hash-object -w datos/radar.sqlite)
+          t=$(printf '100644 blob %s\tradar.sqlite\n' "$b" | git mktree)
+          git push -q -f origin "$(git commit-tree "$t" -m estado):refs/heads/estado"
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: sitio }
+      - id: sube
+        uses: actions/deploy-pages@v5
