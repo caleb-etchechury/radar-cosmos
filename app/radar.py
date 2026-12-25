@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from PIL import Image, ImageFilter, ImageStat
+import descubre, juicio, memoria
 
 BASE = Path(__file__).resolve().parent.parent
 DATOS = Path(os.environ.get('RADAR_DATOS') or BASE / 'datos')
@@ -14,31 +15,7 @@ NOTICIAS = [('NASA', 'https://www.nasa.gov/feed/'), ('ESA', 'https://www.esa.int
             ('Space.com', 'https://www.space.com/feeds/all'), ('Phys.org', 'https://phys.org/rss-feed/space-news/'),
             ('Phys.org Física', 'https://phys.org/rss-feed/physics-news/')]
 
-# Orden = prioridad. Sirve para inglés y español.
-TEMAS = [(k, re.compile(r, re.I)) for k, r in [
-    ('quepasaria', r"\bwhat if\b|what would happen|how long .*(last|survive)|qu[eé] pasar[ií]a|\by si (el|la|los|las|un|una|te|t[uú]|vivi|ca)|c[oó]mo se ver[ií]a"),
-    ('escalas', r"\bsizes?\b|\bscales?\b|comparison|in half|planck|bigger than|largest|biggest|escala|tama[ñn]o|comparaci|\benorme|dimension|m[aá]s grande"),
-    ('agujeros', r"black hole|agujeros? negro|quasar|cu[aá]sar|ton[ -]?618|gravastar|worm ?hole|agujeros? de gusano|agujero blanco|white hole|event horizon|horizonte de sucesos|singularit|singularidad"),
-    ('estrellas', r"magnetar|neutron star|estrellas? de neutr|pulsar|p[uú]lsar|supernova|\bstars?\b|estrella|\bsun\b|\bsol\b|betelgeuse|gamma[- ]ray|little red dot|nebula|nebulosa|pl[eé]iad"),
-    ('vida', r"\baliens?\b|extraterrestrial|extraterrestre|\bseti\b|signs? of life|life on|vida en|civilizat|civilizaci|fermi paradox|paradoja de fermi|biosignature"),
-    ('fisica', r"warp|curvatura|speed of light|faster than light|velocidad de la luz|time travel|viaje en el tiempo|quantum|cu[aá]ntic|physic|f[ií]sica|einstein|relativ|dark (matter|energy)|(materia|energ[ií]a) oscura|antimat|big bang|multivers|gravit|\btime\b|spacetime|espacio-?tiempo|feynman|\bcern\b|particle|part[ií]cula|electr[oó]n"),
-    ('planetas', r"mercur[yi]|venus|\bmars\b|\bmarte\b|jupiter|j[uú]piter|saturn|urano|uranus|neptun|plut[oó]n?\b|\bmoons?\b|\blunas?\b|europa\b|tit[aá]n\b|enceladus|enc[eé]lado|asteroid|comet|planet|bepicolombo|meteor|3i/atlas|solar system|sistema solar"),
-    ('misiones', r"\bnasa\b|\besa\b|spacex|starship|voyager|webb\b|jwst|hubble|roman\b|mission|misi[oó]n|rocket|cohete|\bnaves?\b|spacecraft|apollo|artemis|telescop|astronaut|astronom|universe|universo|galax|cosmos|milky way|v[ií]a l[aá]ctea|\bspace\b|espacio")]]
-
-# Conceptos concretos para buscar el hueco en español.
-CONCEPTOS = {k: re.compile(r, re.I) for k, r in {
-    'Dimorphos y DART': r"dimorphos|\bdart\b|didymos|\bhera\b|crashed into an asteroid|asteroide que (la nasa )?(golpe|desvi)", 'Mercurio': r"mercury|mercurio|bepicolombo", 'Venus': r"\bvenus\b",
-    'Marte': r"\bmars\b|\bmarte\b|curiosity|perseverance", 'Júpiter': r"jupiter|j[uú]piter", 'Saturno': r"saturn", 'Urano': r"uranus|\burano\b", 'Neptuno': r"neptun", 'Plutón': r"pluto\b|plut[oó]n",
-    'Europa': r"\beuropa\b", 'Titán': r"\btitan\b|tit[aá]n\b", 'Encélado': r"encelad|enc[eé]lad", 'Voyager': r"voyager", '3I/ATLAS': r"3i/?.?atlas", 'Cometas': r"\bcomet", 'Asteroides': r"asteroid",
-    'Telescopio Roman': r"\broman\b", 'Pléyades': r"pleiades|pl[eé]yades", 'Agujeros negros': r"black hole|agujeros? negro", 'TON 618': r"ton[ -]?618", 'Cuásares': r"quasar|cu[aá]sar",
-    'Gravastar': r"gravastar", 'Agujeros de gusano': r"worm ?hole|agujeros? de gusano", 'Agujeros blancos': r"white hole|agujeros? blanco", 'Magnetares': r"magnetar", 'Estrellas de neutrones': r"neutron star|estrellas? de neutr|p[uú]lsar",
-    'Supernovas': r"supernova", 'Puntos rojos': r"little red dot|puntos? rojos?", 'Motor de curvatura': r"\bwarp\b|curvatura|alcubierre", 'Velocidad de la luz': r"(speed|limit) of light|faster than light|velocidad de la luz",
-    'Viajes en el tiempo': r"time travel|viajes? en el tiempo|viajar en el tiempo", 'Materia oscura': r"dark matter|materia oscura", 'Energía oscura': r"dark energy|energ[ií]a oscura", 'Big Bang': r"big bang",
-    'Multiverso': r"multivers", 'Escala de Planck': r"planck", 'Tamaño del universo': r"(size|scale|big|half).*univers|univers.*(size|scale)|(enorme|tama[ñn]o|escala).*univers|univers.*(enorme|tama[ñn]o|escala)",
-    'Sin el Sol': r"sun (is )?(already )?(gone|disappear|vanish)|replace the sun|second sun|sin (el )?sol|sol desaparec|segundo sol", 'Starship': r"starship", 'Vida extraterrestre': r"\baliens?\b|extraterrestre|signs? of life|vida en",
-    'Civilizaciones': r"civiliza", 'Hubble': r"hubble", 'Borde del sistema solar': r"edge of (the|our) solar|heliopaus|(borde|l[ií]mites?) del sistema solar", 'Computación cuántica': r"quantum computer|(computador|ordenador).* cu[aá]ntic",
-}.items()}
-AMPLIOS = {'Asteroides', 'Agujeros negros', 'Vida extraterrestre', 'Cometas', 'Marte', 'Júpiter', 'Saturno'}
+AMPLIOS = set(juicio.R['amplios']); temas, conceptos = juicio.temas, juicio.conceptos  # las reglas viven en reglas.json
 
 
 def baja(u, n=8_000_000):
@@ -46,15 +23,12 @@ def baja(u, n=8_000_000):
         return r.read(n)
 
 
-def temas(t): return [k for k, r in TEMAS if r.search(t)]
-def conceptos(t): return [k for k, r in CONCEPTOS.items() if r.search(t)]
-
-
 def db():
     DATOS.mkdir(exist_ok=True)
     c = sqlite3.connect(DATOS / 'radar.sqlite', timeout=20)
     c.executescript('''create table if not exists foto(dia text,id text,canal text,titulo text,vistas int,hora text,primary key(dia,id));
     create table if not exists guardado(clave text primary key,valor text);''')
+    memoria.prepara(c)
     return c
 
 
@@ -72,13 +46,13 @@ def lee(k, d=None):
 def canal(c):
     try: x = baja('https://www.youtube.com/feeds/videos.xml?channel_id=' + c['id']).decode('utf8')
     except Exception as e: return c, [], str(e)
-    r, hoy = [], datetime.now(timezone.utc)
+    r, hoy = [], datetime.now(timezone.utc); nombre = c.get('nombre') or html.unescape((re.search(r'<name>(.*?)</name>', x) or ['', 'Sin nombre'])[1])
     for e in x.split('<entry>')[1:]:
         try:
             if '/shorts/' in e: continue
             g = lambda p: re.search(p, e).group(1)
             f = datetime.fromisoformat(g(r'<published>(.*?)</published>'))
-            r.append(dict(id=g(r'<yt:videoId>([\w-]+)<'), titulo=html.unescape(g(r'<media:title>(.*?)</media:title>')), vistas=int(g(r'views="(\d+)"')), fecha=f.date().isoformat(), dias=(hoy - f).days))
+            r.append(dict(id=g(r'<yt:videoId>([\w-]+)<'), titulo=html.unescape(g(r'<media:title>(.*?)</media:title>')), vistas=int(g(r'views="(\d+)"')), fecha=f.date().isoformat(), pub=f.isoformat(), dias=(hoy - f).days, canal=nombre))
         except AttributeError: continue
     return c, r, None
 
@@ -122,27 +96,37 @@ def referencias(v):
     with ThreadPoolExecutor(8) as p: return [r for r in p.map(una, v) if r]
 
 
+def mide_canal(c, v):
+    """Cuántas veces superó cada video lo normal de su canal: la mitad de sus otros largos hizo más, la mitad menos."""
+    for a in v:
+        o = [b['vistas'] for b in v if b is not a and b['dias'] >= 3]; m = int(st.median(o)) if len(o) >= 5 else None
+        a.update(juicio.fila(dict(a, idioma=c['idioma'])), mediana=m, n=len(o), veces=round(a['vistas'] / max(m, 1), 1) if m is not None else None)
+
+
 def actualiza():
-    hoy = datetime.now(timezone.utc); dia = hoy.date().isoformat(); V, fallas = [], []
+    hoy = datetime.now(timezone.utc); dia = hoy.date().isoformat(); V, fallas = [], []; fijos = json.loads(CANALES.read_text('utf8')); R = json.loads(RIVALES.read_text('utf8')); D0 = lee('descubiertos', {}) or {}
     with ThreadPoolExecutor(10) as p:
-        for c, v, err in p.map(canal, json.loads(CANALES.read_text('utf8'))):
+        for c, v, err in p.map(canal, fijos + [dict(id=i, nombre=d['nombre'], idioma=d['idioma']) for i, d in D0.items()]):
             if err: fallas.append([c['nombre'], err]); continue
-            for a in v:
-                o = [b['vistas'] for b in v if b is not a and b['dias'] >= 3]; m = int(st.median(o)) if len(o) >= 5 else None
-                k = temas(a['titulo'])
-                V.append(dict(a, canal=c['nombre'], idioma=c['idioma'], mediana=m, n=len(o), veces=round(a['vistas'] / max(m, 1), 1) if m is not None else None, tema=k[0] if k else 'fuera', conceptos=conceptos(a['titulo'])))
+            mide_canal(c, v); V += [dict(a, gancho=True) if a['id'] == D0.get(c['id'], {}).get('gancho') else a for a in v]
     if not V: raise RuntimeError('No se pudo leer ningún canal. Revisa tu internet.')
-    c = db(); antes = {}
-    for d, i, t, vi, h in c.execute('select dia,id,titulo,vistas,hora from foto where dia<? order by dia', (dia,)):
-        antes.setdefault(i, dict(primero=t))['ultimo'] = (h, vi)
-    with c: c.executemany('replace into foto values(?,?,?,?,?,?)', [(dia, a['id'], a['canal'], a['titulo'], a['vistas'], hoy.isoformat()) for a in V])
-    c.close()
+    # canales nuevos fuera de la lista: entran desde esta misma búsqueda
+    omitir = R.get('omitir') or ([descubre.huella(R['propio'])] if R.get('propio') else []); D, aviso = descubre.corre(V, lee, guarda, canal, mide_canal, {c['id'] for c in fijos}, omitir, hoy)
+    for i in [i for i in D if i not in D0]:
+        c, v, err = canal(dict(id=i, nombre=D[i]['nombre'], idioma=D[i]['idioma']))
+        if not err: mide_canal(c, v); V += [dict(a, gancho=a['id'] == D[i]['gancho']) for a in v]
+    c = db(); antes = {i: dict(primero=t) for i, t in c.execute('select id,titulo0 from video')}
+    for i, t, vi in c.execute('select id,max(t),vistas from punto join video using(v) where t<? group by v', (memoria.horas(hoy) - 7,)): antes[i]['ultimo'] = (t, vi)
+    with c:
+        memoria.fotografia(c, V, hoy); memoria.adelgaza(c, hoy); memoria.juzga_estrenos(c, V, dia); pub = dict(c.execute('select id,pub from video').fetchall())
+        for a in V:
+            if a['dias'] <= 45 and (z := memoria.arranque(memoria.serie(c, a['id']), pub.get(a['id']))): a['arranque'] = z
+    marca = memoria.marcador(c, V); c.close()
     esp = [a for a in V if a['idioma'] == 'es']
     for a in V:
         z = antes.get(a['id'])
         if z:
-            h = (hoy - datetime.fromisoformat(z['ultimo'][0])).total_seconds() / 86400
-            if h > .3: a['por_dia'] = int(max(0, a['vistas'] - z['ultimo'][1]) / h)
+            if 'ultimo' in z: a['por_dia'] = int(max(0, a['vistas'] - z['ultimo'][1]) / ((memoria.horas(hoy) - z['ultimo'][0]) / 24))
             if z['primero'] != a['titulo']: a['titulo_antes'] = z['primero']
         # hueco: comparte el concepto más concreto que tenga
         q = set(a['conceptos']); q = (q - AMPLIOS) or q
@@ -164,7 +148,7 @@ def actualiza():
     for k, z in PC.items():  # lo más visto en español, de cualquier fecha que muestre el canal
         e = [a for a in esp if k in a['conceptos']]; z['en_es'] = max(({'titulo': a['titulo'], 'canal': a['canal'], 'vistas': a['vistas']} for a in e), key=lambda a: a['vistas'], default=None)
     # duelo: el rival principal y el canal propio
-    R = json.loads(RIVALES.read_text('utf8')); rid = {c['nombre'] for c in json.loads(CANALES.read_text('utf8')) if c['id'] == R['rival']}
+    rid = {c['nombre'] for c in fijos if c['id'] == R['rival']}
     _, mios, err = canal(dict(id=R['propio'], nombre='Mi canal')) if R.get('propio') else (0, [], None)
     if err: fallas.append(['Mi canal', err])
     orden = lambda v: sorted(v, key=lambda a: a['fecha'], reverse=True)
@@ -187,7 +171,8 @@ def actualiza():
         if a['id'] not in P: P[a['id']] = hoy.isoformat() if ya else '2000-01-01T00:00:00+00:00'; nuevos += ya
         a['nuevo'] = (hoy - datetime.fromisoformat(P[a['id']])).total_seconds() < 86400
     guarda('primera_vez', P)
-    r = dict(hora=hoy.isoformat(), nuevos=nuevos, canales=len({a['canal'] for a in V}), canales_es=len({a['canal'] for a in esp}), videos=len(V), revientan=rev, temas=T, por_concepto=PC, duelo=duelo, noticias=N, fallas=fallas)
+    guarda('base', [{k: a.get(k) for k in ('id', 'titulo', 'canal', 'idioma', 'vistas', 'dias', 'pub', 'veces', 'mediana', 'tema', 'materia', 'conceptos', 'angulo', 'gancho')} for a in V if a['tema'] != 'fuera'])
+    r = dict(hora=hoy.isoformat(), nuevos=nuevos, canales=len({a['canal'] for a in V}), canales_es=len({a['canal'] for a in esp}), videos=len(V), revientan=rev, temas=T, por_concepto=PC, duelo=duelo, noticias=N, fallas=fallas, marcador=marca, nuevos_canales=sorted(D.values(), key=lambda d: d['fecha'], reverse=True), aviso_descubrir=aviso)
     guarda('radar', r); return r
 
 

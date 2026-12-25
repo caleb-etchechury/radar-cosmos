@@ -30,8 +30,11 @@ def por_video(a, t):
     return p
 
 
-def frentes(rev):
-    """Hasta tres opciones por frente, una por canal, para no repetir la misma serie."""
+def corto(j): return {k: j[k] for k in ('texto', 'veredicto', 'dice', 'seguridad', 'angulo', 'angulo_nombre', 'tema', 'conceptos', 'normal', 'contra')}
+
+
+def frentes(rev, juzga):
+    """Hasta tres opciones por frente, una por canal, para no repetir la misma serie. Lo que Radar juzga como «No la hagas» no se propone."""
     s = {}
     for t in ('documental', 'quepasaria', 'escalas'):
         c = [a for a in rev if tipo(a) == t and not NO_SIRVE.search(a['titulo']) and a['vistas'] >= 20000 and (a['idioma'] != 'es' or t == 'escalas')]
@@ -39,8 +42,11 @@ def frentes(rev):
         o, vistos = [], set()
         for a in sorted(c, key=peso, reverse=True):
             if a['canal'] in vistos: continue
-            vistos.add(a['canal']); o.append(dict(a, serie=sum(b['canal'] == a['canal'] for b in c)))
-        s[t] = [dict(id=a['id'], por=por_video(a, t)) for a in o[:3]]
+            j = juzga(a['titulo'], {a['id']})  # sin contarse a sí mismo: ¿hay más pruebas que este video?
+            if j['veredicto'] == 'no': continue
+            vistos.add(a['canal']); o.append(dict(a, juicio=corto(j), serie=sum(b['canal'] == a['canal'] for b in c)))
+            if len(o) == 3: break
+        s[t] = [dict(id=a['id'], por=por_video(a, t), juicio=a['juicio']) for a in o]
     return s
 
 
@@ -70,7 +76,7 @@ def junta(N):
     return g
 
 
-def noticias(N, PC, T, hoy):
+def noticias(N, PC, T, hoy, juzga):
     r = []
     for x in junta([n for n in N if not RUTINA.search(n['titulo'])]):
         n = max(x, key=lambda n: (sum(w for p, w, _ in GANCHOS if p.search(n['titulo'])), -len(n['titulo']))); t = n['titulo']; por = []
@@ -93,10 +99,13 @@ def noticias(N, PC, T, hoy):
         if len(med) > 1: p += .5 * (len(med) - 1); por.append(f"La cuentan {len(med)} medios distintos: {', '.join(sorted(med))}.")
         if TECNICO.search(t): p -= 2.2
         p -= d * .06
-        r.append(dict(titulo=t, resumen=n['resumen'], enlace=n['enlace'], fuente=n['fuente'], fecha=n['fecha'], concepto=c, tema=n['tema'], por=por, nivel='Fuerte' if c and p >= 3.6 else 'Media' if p >= 2.3 else 'Apuesta', puntos=round(p, 2), otras=[dict(fuente=m['fuente'], enlace=m['enlace']) for m in x if m is not n][:3]))
+        r.append(dict(titulo=t, resumen=n['resumen'], enlace=n['enlace'], fuente=n['fuente'], fecha=n['fecha'], concepto=c, tema=n['tema'], por=por, puntos=round(p, 2), otras=[dict(fuente=m['fuente'], enlace=m['enlace']) for m in x if m is not n][:3]))
     r.sort(key=lambda a: -a['puntos']); s, ya = [], set()
     for a in r:  # tres asuntos distintos
         k = a['concepto'] or a['titulo']
         if k in ya: continue
-        ya.add(k); s.append(a)
-    return s[:3], r
+        j = juzga(a['titulo'])
+        if j['veredicto'] == 'no': continue
+        ya.add(k); s.append(dict(a, juicio=corto(j)))
+        if len(s) == 3: break
+    return s, r

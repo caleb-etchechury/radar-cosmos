@@ -21,6 +21,7 @@ jobs:
       - name: Busca y avisa
         env:
           NTFY_TEMA: ${{ secrets.NTFY_TEMA }}
+          YT_API_KEY: ${{ secrets.YT_API_KEY }}
           SITIO_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
         run: python -X utf8 nube.py
       - name: Guarda la memoria

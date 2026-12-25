@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 os.environ['RADAR_NUBE'] = '1'
 AQUI = Path(__file__).resolve().parent; sys.path.insert(0, str(AQUI / 'app'))
-import radar, ideas
+import ideas, juicio, memoria, radar
 
 SITIO = AQUI / 'sitio'; TEMA = os.environ.get('NTFY_TEMA', '').strip(); URL = os.environ.get('SITIO_URL', '').rstrip('/') + '/'
 CENTRO = timezone(timedelta(hours=-6)); DESDE, HASTA = 8, 22  # avisa solo de 8 a. m. a 10 p. m., hora del centro de México
@@ -50,12 +50,20 @@ def corre(ahora=None):
             else: resto.append(x)
         cola = resto
     corte = (ahora - timedelta(days=60)).isoformat(); radar.guarda('avisados', {k: v for k, v in ya.items() if v > corte}); radar.guarda('cola', cola[:20]); radar.guarda('historial', hist[:40])
-    c = radar.db()
-    with c: c.execute('delete from foto where dia<?', ((ahora - timedelta(days=30)).date().isoformat(),))
-    c.execute('vacuum'); c.close()
+    V = radar.lee('base'); M = juicio.aprende(V); tope = memoria.tope(r['marcador']); dia = ahora.date().isoformat(); juzga = lambda t, sin=(): juicio.juzga(t, V, M, omite=sin, tope=tope)
     for a in r['revientan']: a['hueco'] = hueco(a)
-    top, _ = ideas.noticias(r['noticias'], r['por_concepto'], r['temas'], ahora)
-    d = dict(hora=r['hora'], canales=r['canales'], videos=r['videos'], revientan=r['revientan'], temas=r['temas'], rival=r['duelo']['rival'], noticias=r['noticias'], top=top, frentes=ideas.frentes(r['revientan']), historial=hist[:40])
+    top, _ = ideas.noticias(r['noticias'], r['por_concepto'], r['temas'], ahora, juzga); F = ideas.frentes(r['revientan'], juzga); R = {a['id']: a for a in r['revientan']}
+    c = radar.db()  # se apunta lo recomendado hoy, para revisar después si valió la pena
+    with c:
+        for L in F.values():
+            for x in L[:1]: memoria.anota(c, 'video', dict(x['juicio'], texto=R[x['id']]['titulo']), dia, x['id'], R[x['id']]['vistas'])
+        for n in top: memoria.anota(c, 'noticia', n['juicio'], dia, clave='noticia:' + n['enlace'])
+        marca = memoria.marcador(c, V)
+    c.execute('vacuum'); c.close()
+    # la base completa va en renglones cortos: con ella el celular juzga una idea sin servidor
+    nombres = sorted({a['canal'] for a in V}); base = [[a['id'], a['titulo'], nombres.index(a['canal']), a['idioma'], a['vistas'], a['dias'], a['veces'], int(bool(a['gancho']))] for a in V]
+    d = dict(hora=r['hora'], canales=r['canales'], videos=r['videos'], revientan=r['revientan'], temas=r['temas'], rival=r['duelo']['rival'], noticias=r['noticias'], top=top, frentes=F, historial=hist[:40],
+             reglas=juicio.R, nombres=nombres, base=base, marcador=marca, tope=tope, nuevos_canales=r['nuevos_canales'], aviso_descubrir=r['aviso_descubrir'])
     (SITIO / 'datos.json').write_text(json.dumps(d, ensure_ascii=False, separators=(',', ':')), 'utf8')
     print(f"{r['canales']} canales, {len(r['revientan'])} revientan, {enviados} avisos enviados, {len(cola)} en espera, {len(r['fallas'])} fallas"); return d
 
